@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英语句子成分解析 - 树形图可视化</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .input-section {
+            padding: 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        #sentenceInput {
+            flex: 1;
+            padding: 15px;
+            font-size: 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 10px;
+            transition: border-color 0.3s;
+        }
+
+        #sentenceInput:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        #parseBtn {
+            padding: 15px 30px;
+            font-size: 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        #parseBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        #parseBtn:active {
+            transform: translateY(0);
+        }
+
+        .examples {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .example-btn {
+            padding: 8px 15px;
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .example-btn:hover {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            padding: 30px;
+        }
+
+        @media (max-width: 1024px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+        }
+
+        .panel h2 {
+            margin-bottom: 20px;
+            color: #333;
+            font-size: 1.5em;
+        }
+
+        #treeContainer {
+            min-height: 500px;
+            max-height: 80vh;
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            overflow: auto;
+            position: relative;
+        }
+
+        .tree-controls {
+            position: sticky;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+            display: flex;
+            gap: 10px;
+            float: right;
+            margin-bottom: 10px;
+        }
+
+        .tree-control-btn {
+            padding: 8px 15px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .tree-control-btn:hover {
+            background: #5568d3;
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .tree-control-btn:active {
+            transform: translateY(0);
+        }
+
+        .tree-svg {
+            display: block;
+            margin: 0 auto;
+            cursor: grab;
+        }
+
+        .tree-svg:active {
+            cursor: grabbing;
+        }
+
+        .components-list {
+            list-style: none;
+        }
+
+        .component-item {
+            background: white;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .component-label {
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .component-text {
+            color: #666;
+        }
+
+        .clauses-section {
+            margin-top: 20px;
+        }
+
+        .clause-group {
+            margin-bottom: 25px;
+        }
+
+        .clause-group-title {
+            font-size: 1.1em;
+            color: #667eea;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .clause-item {
+            background: white;
+            padding: 15px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            border-left: 4px solid #764ba2;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .clause-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .clause-type {
+            font-weight: bold;
+            color: #764ba2;
+            margin-bottom: 8px;
+            font-size: 0.95em;
+        }
+
+        .clause-text {
+            color: #333;
+            margin-bottom: 8px;
+            font-style: italic;
+            font-size: 0.95em;
+        }
+
+        .clause-info {
+            color: #666;
+            font-size: 0.85em;
+            margin-top: 5px;
+        }
+
+        .clause-info strong {
+            color: #667eea;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .error {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+
+        /* D3树形图样式 */
+        .node circle {
+            fill: #fff;
+            stroke: #667eea;
+            stroke-width: 2px;
+        }
+
+        .node text {
+            font: 12px sans-serif;
+            fill: #333;
+            pointer-events: none;
+        }
+
+        .node--internal circle {
+            fill: #667eea;
+            cursor: pointer;
+        }
+
+        .node--leaf circle {
+            fill: #764ba2;
+            cursor: pointer;
+        }
+
+        .node circle:hover {
+            stroke-width: 3px;
+            stroke: #ff6b6b;
+        }
+
+        .link {
+            fill: none;
+            stroke: #ccc;
+            stroke-width: 2px;
+        }
+
+        .node-label {
+            font-size: 11px;
+            fill: #333;
+            font-weight: 500;
+        }
+
+        .node-pos {
+            font-size: 9px;
+            fill: #999;
+        }
+
+        .node rect {
+            fill: white;
+            stroke: #667eea;
+            stroke-width: 2px;
+            rx: 4;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌳 英语句子成分解析</h1>
+            <p>输入英语句子，查看其语法成分的树形结构</p>
+        </div>
+
+        <div class="input-section">
+            <div class="input-group">
+                <input type="text" id="sentenceInput" placeholder="输入一个英语句子，例如：The cat sat on the mat">
+                <button id="parseBtn">解析</button>
+            </div>
+            <div class="examples">
+                <span style="margin-right: 10px; color: #666;">示例：</span>
+                <button class="example-btn" onclick="setExample('The cat sat on the mat')">The cat sat on the
+                    mat</button>
+                <button class="example-btn" onclick="setExample('I love learning English grammar')">I love learning
+                    English grammar</button>
+                <button class="example-btn" onclick="setExample('The quick brown fox jumps over the lazy dog')">The
+                    quick brown fox jumps...</button>
+                <button class="example-btn" onclick="setExample('She is reading a book in the library')">She is reading
+                    a book...</button>
+                <button class="example-btn"
+                    onclick="setExample('The book that I bought yesterday is very interesting')">The book that I
+                    bought...</button>
+                <button class="example-btn" onclick="setExample('I know that you are right')">I know that you are
+                    right</button>
+                <button class="example-btn" onclick="setExample('When it rains, I stay at home')">When it
+                    rains...</button>
+            </div>
+            <div id="errorMessage"></div>
+        </div>
+
+        <div class="content">
+            <div class="panel">
+                <h2>📊 句法树形图</h2>
+                <div id="treeContainer">
+                    <div class="loading">请输入句子并点击"解析"按钮</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>📝 句子成分</h2>
+                <div id="componentsContainer">
+                    <div class="loading">等待解析结果...</div>
+                </div>
+                <h2 style="margin-top: 30px;">🔗 从句分析</h2>
+                <div id="clausesContainer">
+                    <div class="loading">等待解析结果...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 使用相对路径，如果通过Flask服务访问会自动使用当前域名
+        // 如果直接打开HTML文件，则使用localhost
+        const API_URL = window.location.protocol === 'file:'
+            ? 'http://localhost:5000/api/parse'
+            : '/api/parse';
+
+        function setExample(sentence) {
+            document.getElementById('sentenceInput').value = sentence;
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            let errorMsg = message;
+
+            // 提供更友好的错误提示
+            if (message.includes('Failed to fetch') || message.includes('NetworkError')) {
+                errorMsg = '无法连接到服务器。请确保后端服务已启动（运行 python app.py）';
+            } else if (message.includes('CORS')) {
+                errorMsg = '跨域请求被阻止。请通过 http://localhost:5000 访问页面，而不是直接打开HTML文件';
+            }
+
+            errorDiv.innerHTML = `<div class="error">${errorMsg}</div>`;
+            setTimeout(() => {
+                errorDiv.innerHTML = '';
+            }, 8000);
+        }
+
+        function drawTree(data) {
+            const container = d3.select('#treeContainer');
+            container.selectAll('*').remove();
+
+            if (!data || !data.tree) {
+                container.html('<div class="loading">无法生成树形图</div>');
+                return;
+            }
+
+            // 计算节点数量以确定合适的尺寸
+            function countNodes(node) {
+                let count = 1;
+                if (node.children) {
+                    node.children.forEach(child => {
+                        count += countNodes(child);
+                    });
+                }
+                return count;
+            }
+
+            const nodeCount = countNodes(data.tree);
+            const containerWidth = container.node().offsetWidth - 40;
+            const containerHeight = container.node().offsetHeight - 40;
+
+            // 根据节点数量动态调整尺寸
+            const minNodeHeight = 80; // 每个节点的最小垂直间距
+            const minNodeWidth = 120; // 每个节点的最小水平间距
+            const baseHeight = Math.max(600, nodeCount * minNodeHeight);
+            const baseWidth = Math.max(containerWidth, nodeCount * minNodeWidth);
+
+            // 创建SVG
+            const svg = container.append('svg')
+                .attr('class', 'tree-svg')
+                .attr('width', baseWidth)
+                .attr('height', baseHeight)
+                .style('overflow', 'visible');
+
+            const g = svg.append('g');
+
+            // 构建层次结构
+            const root = d3.hierarchy(data.tree, d => d.children);
+
+            // 创建树布局，增加节点间距
+            const treeLayout = d3.tree()
+                .nodeSize([minNodeHeight, minNodeWidth])
+                .separation((a, b) => {
+                    // 增加兄弟节点之间的间距，避免重叠
+                    if (a.parent === b.parent) {
+                        return 1.3;
+                    }
+                    return 1;
+                });
+
+            treeLayout(root);
+
+            // 计算实际需要的尺寸
+            const bounds = {
+                left: d3.min(root.descendants(), d => d.y) - 100,
+                right: d3.max(root.descendants(), d => d.y) + 100,
+                top: d3.min(root.descendants(), d => d.x) - 50,
+                bottom: d3.max(root.descendants(), d => d.x) + 50
+            };
+
+            const actualWidth = bounds.right - bounds.left;
+            const actualHeight = bounds.bottom - bounds.top;
+
+            // 调整SVG尺寸以适应内容
+            svg.attr('width', Math.max(containerWidth, actualWidth + 200))
+                .attr('height', Math.max(containerHeight, actualHeight + 100));
+
+            // 创建缩放行为
+            const zoom = d3.zoom()
+                .scaleExtent([0.1, 3])
+                .on('zoom', (event) => {
+                    g.attr('transform', event.transform);
+                });
+
+            // 居中定位的初始变换
+            const initialTransform = d3.zoomIdentity
+                .translate((containerWidth - actualWidth) / 2 - bounds.left, 20 - bounds.top)
+                .scale(1);
+
+            g.attr('transform', initialTransform);
+
+            svg.call(zoom);
+            svg.call(zoom.transform, initialTransform);
+
+            // 适应窗口函数
+            function fitToContainer() {
+                const scale = Math.min(
+                    (containerWidth - 100) / actualWidth,
+                    (containerHeight - 100) / actualHeight,
+                    1
+                );
+                const transform = d3.zoomIdentity
+                    .translate(
+                        (containerWidth - actualWidth * scale) / 2 - bounds.left * scale,
+                        (containerHeight - actualHeight * scale) / 2 - bounds.top * scale
+                    )
+                    .scale(scale);
+
+                svg.transition().duration(750).call(zoom.transform, transform);
+            }
+
+            // 添加控制按钮（在zoom和fitToContainer定义之后）
+            const controls = container.append('div')
+                .attr('class', 'tree-controls');
+
+            controls.append('button')
+                .attr('class', 'tree-control-btn')
+                .text('重置视图')
+                .on('click', () => {
+                    svg.transition().duration(750).call(
+                        zoom.transform,
+                        initialTransform
+                    );
+                });
+
+            controls.append('button')
+                .attr('class', 'tree-control-btn')
+                .text('适应窗口')
+                .on('click', () => {
+                    fitToContainer();
+                });
+
+            // 绘制连线
+            const links = g.selectAll('.link')
+                .data(root.links())
+                .enter()
+                .append('path')
+                .attr('class', 'link')
+                .attr('d', d3.linkHorizontal()
+                    .x(d => d.y)
+                    .y(d => d.x));
+
+            // 绘制节点组
+            const nodes = g.selectAll('.node')
+                .data(root.descendants())
+                .enter()
+                .append('g')
+                .attr('class', d => 'node' + (d.children ? ' node--internal' : ' node--leaf'))
+                .attr('transform', d => `translate(${d.y},${d.x})`);
+
+            // 绘制节点圆形
+            nodes.append('circle')
+                .attr('r', 25);
+
+            // 绘制节点文本
+            nodes.append('text')
+                .attr('dy', -30)
+                .attr('text-anchor', 'middle')
+                .attr('class', 'node-label')
+                .text(d => d.data.text);
+
+            nodes.append('text')
+                .attr('dy', 40)
+                .attr('text-anchor', 'middle')
+                .attr('class', 'node-pos')
+                .text(d => `${d.data.pos} (${d.data.dep})`);
+
+            // 添加提示信息
+            nodes.append('title')
+                .text(d => `${d.data.text}\n词性: ${d.data.pos}\n依存关系: ${d.data.dep}\n词根: ${d.data.lemma}`);
+        }
+
+        function displayComponents(components) {
+            const container = document.getElementById('componentsContainer');
+            const componentNames = {
+                'subject': '主语',
+                'predicate': '谓语',
+                'object': '宾语',
+                'adverbial': '状语',
+                'attributive': '定语'
+            };
+
+            let html = '<ul class="components-list">';
+
+            for (const [key, label] of Object.entries(componentNames)) {
+                const items = components[key] || [];
+                html += '<li class="component-item">';
+                html += `<div class="component-label">${label}</div>`;
+                if (items.length > 0) {
+                    html += '<div class="component-text">';
+                    html += items.map(item => item.text).join(', ');
+                    html += '</div>';
+                } else {
+                    html += '<div class="component-text" style="color: #999;">未识别</div>';
+                }
+                html += '</li>';
+            }
+
+            html += '</ul>';
+            container.innerHTML = html;
+        }
+
+        function displayClauses(clauses) {
+            const container = document.getElementById('clausesContainer');
+
+            if (!clauses) {
+                container.innerHTML = '<div class="loading">未识别到从句</div>';
+                return;
+            }
+
+            let html = '<div class="clauses-section">';
+
+            // 定语从句
+            if (clauses.relative_clauses && clauses.relative_clauses.length > 0) {
+                html += '<div class="clause-group">';
+                html += '<h3 class="clause-group-title">📌 定语从句（关系从句）</h3>';
+                clauses.relative_clauses.forEach((clause, idx) => {
+                    html += '<div class="clause-item">';
+                    html += `<div class="clause-type">${clause.type}</div>`;
+                    html += `<div class="clause-text">"${clause.text}"</div>`;
+                    if (clause.introducer) {
+                        html += `<div class="clause-info">引导词: <strong>${clause.introducer}</strong></div>`;
+                    }
+                    if (clause.head) {
+                        html += `<div class="clause-info">修饰: <strong>${clause.head}</strong></div>`;
+                    }
+                    html += '</div>';
+                });
+                html += '</div>';
+            }
+
+            // 名词性从句
+            if (clauses.noun_clauses && clauses.noun_clauses.length > 0) {
+                html += '<div class="clause-group">';
+                html += '<h3 class="clause-group-title">📝 名词性从句</h3>';
+                clauses.noun_clauses.forEach((clause, idx) => {
+                    html += '<div class="clause-item">';
+                    html += `<div class="clause-type">${clause.type}</div>`;
+                    html += `<div class="clause-text">"${clause.text}"</div>`;
+                    if (clause.introducer) {
+                        html += `<div class="clause-info">引导词: <strong>${clause.introducer}</strong></div>`;
+                    }
+                    if (clause.head) {
+                        html += `<div class="clause-info">关联词: <strong>${clause.head}</strong></div>`;
+                    }
+                    html += '</div>';
+                });
+                html += '</div>';
+            }
+
+            // 状语从句
+            if (clauses.adverbial_clauses && clauses.adverbial_clauses.length > 0) {
+                html += '<div class="clause-group">';
+                html += '<h3 class="clause-group-title">⏰ 状语从句</h3>';
+                clauses.adverbial_clauses.forEach((clause, idx) => {
+                    html += '<div class="clause-item">';
+                    html += `<div class="clause-type">${clause.type}</div>`;
+                    html += `<div class="clause-text">"${clause.text}"</div>`;
+                    if (clause.introducer) {
+                        html += `<div class="clause-info">引导词: <strong>${clause.introducer}</strong></div>`;
+                    }
+                    if (clause.head) {
+                        html += `<div class="clause-info">修饰: <strong>${clause.head}</strong></div>`;
+                    }
+                    html += '</div>';
+                });
+                html += '</div>';
+            }
+
+            // 如果没有识别到任何从句
+            if ((!clauses.relative_clauses || clauses.relative_clauses.length === 0) &&
+                (!clauses.noun_clauses || clauses.noun_clauses.length === 0) &&
+                (!clauses.adverbial_clauses || clauses.adverbial_clauses.length === 0)) {
+                html += '<div class="loading" style="color: #999;">未识别到从句</div>';
+            }
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        async function parseSentence() {
+            const sentence = document.getElementById('sentenceInput').value.trim();
+
+            if (!sentence) {
+                showError('请输入一个句子');
+                return;
+            }
+
+            const treeContainer = document.getElementById('treeContainer');
+            const componentsContainer = document.getElementById('componentsContainer');
+            const clausesContainer = document.getElementById('clausesContainer');
+
+            treeContainer.innerHTML = '<div class="loading">正在解析...</div>';
+            componentsContainer.innerHTML = '<div class="loading">正在解析...</div>';
+            clausesContainer.innerHTML = '<div class="loading">正在解析...</div>';
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ sentence })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || '解析失败');
+                }
+
+                const data = await response.json();
+
+                // 绘制树形图
+                drawTree(data);
+
+                // 显示成分
+                displayComponents(data.components);
+
+                // 显示从句
+                if (data.clauses) {
+                    displayClauses(data.clauses);
+                } else {
+                    document.getElementById('clausesContainer').innerHTML = '<div class="loading">未识别到从句</div>';
+                }
+
+            } catch (error) {
+                console.error('解析错误:', error);
+                showError('解析失败: ' + error.message);
+                treeContainer.innerHTML = '<div class="loading">解析失败，请检查控制台获取详细信息</div>';
+                componentsContainer.innerHTML = '<div class="loading">解析失败</div>';
+                clausesContainer.innerHTML = '<div class="loading">解析失败</div>';
+            }
+        }
+
+        // 绑定事件
+        document.getElementById('parseBtn').addEventListener('click', parseSentence);
+        document.getElementById('sentenceInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                parseSentence();
+            }
+        });
+    </script>
+</body>
+
+</html>
