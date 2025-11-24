@@ -18,6 +18,11 @@ def parse_sentence():
     
     try:
         result = parser.parse(sentence)
+        
+        # 如果有语法错误，返回400状态码（但包含解析结果）
+        if not result.get('is_grammatically_correct', True) and result.get('grammar_errors'):
+            return jsonify(result), 400
+        
         return jsonify(result)
     except Exception as e:
         return jsonify({'error': str(e)}), 500

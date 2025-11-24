@@ -36,11 +36,16 @@ class SentenceParser:
         # 识别从句
         clauses = self._identify_clauses(doc)
         
+        # 检查语法错误
+        grammar_errors = self._check_grammar(doc)
+        
         return {
             'sentence': sentence,
             'tree': tree,
             'components': components,
             'clauses': clauses,
+            'grammar_errors': grammar_errors,
+            'is_grammatically_correct': len(grammar_errors) == 0,
             'tokens': [
                 {
                     'text': token.text,
@@ -314,4 +319,142 @@ class SentenceParser:
                 return child.text
         
         return ''
+    
+    def _check_grammar(self, doc) -> List[Dict[str, Any]]:
+        """
+        检查句子的语法错误
+        
+        Args:
+            doc: spaCy文档对象
+            
+        Returns:
+            语法错误列表
+        """
+        errors = []
+        
+        # 找到根节点
+        root = None
+        for token in doc:
+            if token.dep_ == 'ROOT':
+                root = token
+                break
+        
+        if root is None:
+            errors.append({
+                'type': 'missing_root',
+                'message': '句子缺少根节点（谓语动词）',
+                'severity': 'error'
+            })
+            return errors
+        
+        # 检查1: 如果根节点是动词，检查是否有主语
+        if root.pos_ == 'VERB':
+            has_subject = False
+            subject_tokens = []
+            
+            for token in doc:
+                if token.dep_ in ['nsubj', 'nsubjpass', 'csubj']:
+                    has_subject = True
+                    subject_tokens.append(token)
+            
+            # 检查语序：如果动词在主语之前（在陈述句中），可能是语法错误
+            if has_subject:
+                for subj_token in subject_tokens:
+                    # 在陈述句中，如果主语在动词之后，可能是语序错误
+                    # 但需要排除疑问句、倒装句等情况
+                    if subj_token.i > root.i:
+                        # 检查是否是疑问句（以疑问词开头）
+                        first_token = doc[0]
+                        if first_token.text.lower() not in ['what', 'who', 'where', 'when', 'why', 'how', 'which', 'whose', 'whom']:
+                            # 检查是否是倒装结构（如 "Here comes...", "There is..."）
+                            if not (first_token.text.lower() in ['here', 'there'] and len(doc) > 1):
+                                errors.append({
+                                    'type': 'word_order',
+                                    'message': f'语序错误：动词 "{root.text}" 在主语 "{subj_token.text}" 之前。正确的语序应该是：主语 + 谓语',
+                                    'severity': 'error',
+                                    'suggestion': f'建议改为: "{subj_token.text} {root.text}" 或检查句子结构'
+                                })
+            
+            # 检查2: 如果动词没有主语（且不是祈使句），可能是语法错误
+            if not has_subject:
+                # 检查是否是祈使句（动词是原形，且是句子开头）
+                is_imperative = (
+                    root.i == 0 or 
+                    (root.i == 1 and doc[0].text.lower() in ['please', 'let', 'don\'t', 'do'])
+                )
+                
+                if not is_imperative:
+                    errors.append({
+                        'type': 'missing_subject',
+                        'message': f'句子缺少主语。动词 "{root.text}" 需要一个主语',
+                        'severity': 'error',
+                        'suggestion': '请添加主语，例如："I", "You", "He", "She" 等'
+                    })
+        
+        # 检查3: 检查是否有明显的不完整结构
+        # 如果句子只有一个词且不是名词/代词，可能是语法错误
+        if len(doc) == 1:
+            single_token = doc[0]
+            if single_token.pos_ == 'VERB' and single_token.dep_ == 'ROOT':
+                errors.append({
+                    'type': 'incomplete_sentence',
+                    'message': '句子不完整：只有动词，缺少主语和其他必要成分',
+                    'severity': 'error',
+                    'suggestion': '请添加主语，例如："I love", "You go" 等'
+                })
+        
+        # 检查4: 检查是否有多个根节点（语法错误）
+        root_count = sum(1 for token in doc if token.dep_ == 'ROOT')
+        if root_count > 1:
+            errors.append({
+                'type': 'multiple_roots',
+                'message': f'句子包含多个根节点（{root_count}个），可能是语法错误',
+                'severity': 'warning',
+                'suggestion': '请检查句子结构，确保只有一个主谓语'
+            })
+        
+        # 检查5: 检查常见的语序错误模式
+        # 例如："love I" -> "I love"
+        # 如果动词在开头，后面跟着代词/名词作为宾语，但没有主语，可能是语序错误
+        if root.pos_ == 'VERB' and root.i == 0:
+            # 动词在句子开头
+            has_subject = any(token.dep_ in ['nsubj', 'nsubjpass', 'csubj'] for token in doc)
+            
+            if not has_subject and len(doc) > 1:
+                # 检查后面的词是否是代词/名词
+                next_token = doc[1] if len(doc) > 1 else None
+                if next_token and next_token.pos_ in ['PRON', 'NOUN', 'PROPN']:
+                    # 如果这个代词/名词被标记为宾语，可能是语序错误
+                    # 例如："love I" 中 "I" 被标记为 dobj，但应该是主语
+                    if next_token.dep_ in ['dobj', 'obj', 'pobj']:
+                        # 检查是否是第一人称或第二人称代词（更可能是主语）
+                        if next_token.text.lower() in ['i', 'you', 'he', 'she', 'we', 'they']:
+                            errors.append({
+                                'type': 'word_order',
+                                'message': f'语序错误：动词 "{root.text}" 在主语 "{next_token.text}" 之前。正确的语序应该是：主语 + 谓语',
+                                'severity': 'error',
+                                'suggestion': f'建议改为: "{next_token.text} {root.text}"'
+                            })
+        
+        # 检查6: 如果动词在开头，后面跟着名词/代词作为主语（在陈述句中不正常）
+        for i, token in enumerate(doc):
+            if token.pos_ == 'VERB' and token.dep_ == 'ROOT':
+                # 检查动词后面是否跟着代词/名词作为主语
+                if i + 1 < len(doc):
+                    next_token = doc[i + 1]
+                    if next_token.pos_ in ['PRON', 'NOUN', 'PROPN']:
+                        # 检查这个名词/代词是否是主语
+                        if next_token.dep_ in ['nsubj', 'nsubjpass']:
+                            # 在陈述句中，主语应该在动词之前
+                            if i == 0:  # 动词在开头
+                                # 检查是否是疑问句
+                                if next_token.text.lower() not in ['what', 'who', 'where', 'when', 'why', 'how', 'which', 'whose', 'whom']:
+                                    errors.append({
+                                        'type': 'word_order',
+                                        'message': f'语序错误：动词 "{token.text}" 在主语 "{next_token.text}" 之前。正确的语序应该是：主语 + 谓语',
+                                        'severity': 'error',
+                                        'suggestion': f'建议改为: "{next_token.text} {token.text}"'
+                                    })
+        
+        return errors
 

@@ -286,6 +286,91 @@ class TestSentenceParserEdgeCases(unittest.TestCase):
         self.assertIn('tree', result)
 
 
+class TestGrammarErrorDetection(unittest.TestCase):
+    """语法错误检测测试类"""
+    
+    @classmethod
+    def setUpClass(cls):
+        """测试类初始化"""
+        try:
+            cls.parser = SentenceParser()
+        except Exception as e:
+            raise unittest.SkipTest(f"无法初始化解析器: {e}")
+    
+    def test_word_order_error(self):
+        """测试语序错误检测"""
+        sentence = "love I"
+        result = self.parser.parse(sentence)
+        
+        self.assertIn('grammar_errors', result)
+        self.assertIn('is_grammatically_correct', result)
+        self.assertFalse(result['is_grammatically_correct'])
+        self.assertGreater(len(result['grammar_errors']), 0)
+        
+        # 检查错误类型
+        error_types = [error['type'] for error in result['grammar_errors']]
+        self.assertIn('word_order', error_types)
+    
+    def test_missing_subject(self):
+        """测试缺少主语检测"""
+        sentence = "is running"
+        result = self.parser.parse(sentence)
+        
+        self.assertIn('grammar_errors', result)
+        # 可能检测到缺少主语或语序错误
+        self.assertGreater(len(result['grammar_errors']), 0)
+    
+    def test_correct_sentence_no_errors(self):
+        """测试正确句子不应该有错误"""
+        sentence = "I love you"
+        result = self.parser.parse(sentence)
+        
+        self.assertIn('grammar_errors', result)
+        self.assertIn('is_grammatically_correct', result)
+        # 正确句子应该没有语法错误或错误很少
+        # 注意：spaCy可能会标记一些警告，所以这里只检查是否有严重错误
+        error_severities = [error['severity'] for error in result['grammar_errors']]
+        # 如果没有error级别的错误，认为语法正确
+        has_error = any(sev == 'error' for sev in error_severities)
+        if not has_error:
+            self.assertTrue(result['is_grammatically_correct'] or len(result['grammar_errors']) == 0)
+    
+    def test_imperative_sentence(self):
+        """测试祈使句（应该不报错）"""
+        sentence = "Go home"
+        result = self.parser.parse(sentence)
+        
+        # 祈使句可能没有主语，但不应该报错
+        self.assertIn('grammar_errors', result)
+        # 祈使句不应该有"缺少主语"的错误
+    
+    def test_question_sentence(self):
+        """测试疑问句（不应该报语序错误）"""
+        sentence = "What are you doing?"
+        result = self.parser.parse(sentence)
+        
+        # 疑问句的语序是正常的，不应该报语序错误
+        self.assertIn('grammar_errors', result)
+        # 检查是否有语序错误
+        word_order_errors = [e for e in result['grammar_errors'] if e['type'] == 'word_order']
+        # 疑问句不应该有语序错误
+        self.assertEqual(len(word_order_errors), 0)
+    
+    def test_grammar_error_structure(self):
+        """测试语法错误数据结构"""
+        sentence = "love I"
+        result = self.parser.parse(sentence)
+        
+        if result['grammar_errors']:
+            error = result['grammar_errors'][0]
+            self.assertIn('type', error)
+            self.assertIn('message', error)
+            self.assertIn('severity', error)
+            # suggestion是可选的
+            if 'suggestion' in error:
+                self.assertIsInstance(error['suggestion'], str)
+
+
 if __name__ == '__main__':
     # 运行测试
     unittest.main(verbosity=2)

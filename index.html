@@ -192,6 +192,50 @@
             cursor: grabbing;
         }
 
+        .grammar-errors {
+            margin-top: 10px;
+        }
+
+        .grammar-error-header {
+            font-weight: bold;
+            color: #c33;
+            margin-bottom: 10px;
+            font-size: 1.05em;
+        }
+
+        .grammar-error {
+            background: #fee;
+            border-left: 4px solid #c33;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+        }
+
+        .grammar-warning {
+            background: #fff9e6;
+            border-left: 4px solid #ff9800;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+        }
+
+        .error-message {
+            color: #c33;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .error-suggestion {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 5px;
+            padding-left: 5px;
+        }
+
+        .grammar-warning .error-message {
+            color: #e65100;
+        }
+
         .components-list {
             list-style: none;
         }
@@ -416,6 +460,30 @@
             setTimeout(() => {
                 errorDiv.innerHTML = '';
             }, 8000);
+        }
+
+        function displayGrammarErrors(errors) {
+            const errorDiv = document.getElementById('errorMessage');
+            if (!errors || errors.length === 0) {
+                errorDiv.innerHTML = '';
+                return;
+            }
+
+            let html = '<div class="grammar-errors">';
+            html += '<div class="grammar-error-header">⚠️ 检测到语法错误：</div>';
+
+            errors.forEach((error, index) => {
+                const severityClass = error.severity === 'error' ? 'grammar-error' : 'grammar-warning';
+                html += `<div class="${severityClass}">`;
+                html += `<div class="error-message">${index + 1}. ${error.message}</div>`;
+                if (error.suggestion) {
+                    html += `<div class="error-suggestion">💡 ${error.suggestion}</div>`;
+                }
+                html += '</div>';
+            });
+
+            html += '</div>';
+            errorDiv.innerHTML = html;
         }
 
         function drawTree(data) {
@@ -716,12 +784,20 @@
                     body: JSON.stringify({ sentence })
                 });
 
-                if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.error || '解析失败');
-                }
-
                 const data = await response.json();
+
+                // 检查是否有语法错误
+                if (!response.ok && data.grammar_errors) {
+                    // 有语法错误，但仍然显示解析结果
+                    displayGrammarErrors(data.grammar_errors);
+                } else if (data.grammar_errors && data.grammar_errors.length > 0) {
+                    // 即使状态码是200，如果有语法错误也显示
+                    displayGrammarErrors(data.grammar_errors);
+                } else {
+                    // 清除之前的错误信息
+                    const errorDiv = document.getElementById('errorMessage');
+                    errorDiv.innerHTML = '';
+                }
 
                 // 绘制树形图
                 drawTree(data);
@@ -734,6 +810,11 @@
                     displayClauses(data.clauses);
                 } else {
                     document.getElementById('clausesContainer').innerHTML = '<div class="loading">未识别到从句</div>';
+                }
+
+                // 如果有错误，不抛出异常，继续显示结果
+                if (!response.ok && !data.grammar_errors) {
+                    throw new Error(data.error || '解析失败');
                 }
 
             } catch (error) {
